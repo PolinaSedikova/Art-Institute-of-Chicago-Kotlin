@@ -4,12 +4,12 @@
 
 ## Архитектура проекта
 
-Проект построен на **Kotlin Multiplatform (Compose Multiplatform 1.7)** с модульным разделением:
+Проект построен на **Kotlin Multiplatform (Compose Multiplatform 1.11)** с модульным разделением:
 
 - **`:shared`** — основная мультиплатформенная библиотека:
   - `domain` — доменная модель (`Artwork`) и интерфейс репозитория (`ArtworkRepository`);
   - `data` — мок-данные (строго 24 экспоната) и реализация репозитория (`MockArtworkRepository`);
-  - `presentation` — экраны каталога (`list`) и деталей (`detail`), MVI-архитектура (`State`, `Intent`, `ViewModel`), компоненты и темы оформления;
+  - `presentation` — экраны каталога (`list`) и деталей (`detail`), MVI-архитектура (`State`, `Intent`, `ViewModel`), навигация на Compose Navigation 3 (`NavDisplay`, `NavKey`), компоненты и темы оформления;
   - `composeResources` — официальные ресурсы локализации на русском (`values-ru`) и английском (`values`).
 - **`:desktopApp`** — модуль запуска десктопного приложения (JVM/Windows);
 - **`:androidApp`** — модуль Android-приложения (`MainActivity`, манифест);

@@ -24,13 +24,13 @@ actual fun ProvidePlatformLocalization(
     val currentConfig = LocalConfiguration.current
 
     val localizedConfiguration = remember(language, currentConfig) {
-        Configuration(currentConfig).apply {
-            val locale = Locale(language.code)
-            setLocale(locale)
-            Locale.setDefault(locale)
-            @Suppress("DEPRECATION")
-            context.resources.updateConfiguration(this, context.resources.displayMetrics)
-        }
+        val configuration = Configuration(currentConfig)
+        val locale = Locale(language.code)
+        configuration.setLocale(locale)
+        Locale.setDefault(locale)
+        @Suppress("DEPRECATION")
+        context.resources.updateConfiguration(configuration, context.resources.displayMetrics)
+        configuration
     }
 
     CompositionLocalProvider(

@@ -38,7 +38,7 @@ kotlin {
             implementation(compose.components.uiToolingPreview)
             implementation(compose.materialIconsExtended)
             implementation(libs.androidx.lifecycle.viewmodel)
-            implementation(libs.androidx.lifecycle.viewmodel.compose)
+            implementation(libs.jetbrains.navigation3.ui)
             implementation(libs.kotlinx.coroutines.core)
         }
         androidMain.dependencies {
