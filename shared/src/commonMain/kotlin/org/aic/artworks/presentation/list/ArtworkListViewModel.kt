@@ -26,7 +26,7 @@ class ArtworkListViewModel(
     fun loadArtworks() {
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
-            val list = repository.getArtworks()
+            val list = repository.getArtworks(page = 0)
             _uiState.update { it.copy(artworks = list, isLoading = false) }
         }
     }
@@ -35,7 +35,7 @@ class ArtworkListViewModel(
         _uiState.update { it.copy(query = newQuery) }
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            val results = repository.searchArtworks(newQuery)
+            val results = repository.getArtworks(query = newQuery, page = 0)
             if (_uiState.value.query == newQuery) {
                 _uiState.update { it.copy(artworks = results, isLoading = false) }
             }

@@ -10,26 +10,13 @@ class MockArtworkRepository(
     private val data: List<Artwork> = mockArtworks
 ) : ArtworkRepository {
 
-    override suspend fun getArtworks(): List<Artwork> = withContext(Dispatchers.Default) {
-        data
-    }
-
-    override suspend fun getArtworkById(id: Int): Artwork? = withContext(Dispatchers.Default) {
-        data.find { it.id == id }
-    }
-
-    override suspend fun getArtworksByArtist(
-        artistDisplay: String,
-        excludeArtworkId: Int
+    override suspend fun getArtworks(
+        query: String?,
+        page: Int,
+        pageSize: Int,
     ): List<Artwork> = withContext(Dispatchers.Default) {
-        data.filter { artwork ->
-            artwork.id != excludeArtworkId && artwork.artistDisplay.equals(artistDisplay, ignoreCase = true)
-        }
-    }
-
-    override suspend fun searchArtworks(query: String): List<Artwork> = withContext(Dispatchers.Default) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
+        val trimmed = query?.trim()
+        val filtered = if (trimmed.isNullOrBlank()) {
             data
         } else {
             data.filter { artwork ->
@@ -39,5 +26,19 @@ class MockArtworkRepository(
                     artwork.dateDisplay.contains(trimmed, ignoreCase = true)
             }
         }
+        filtered.drop(page * pageSize).take(pageSize)
     }
+
+    override suspend fun getArtwork(id: Int): Artwork = withContext(Dispatchers.Default) {
+        data.firstOrNull { it.id == id }
+            ?: error("Artwork with id $id not found")
+    }
+
+    override suspend fun getRelatedArtworks(id: Int): List<Artwork> =
+        withContext(Dispatchers.Default) {
+            val current = data.firstOrNull { it.id == id } ?: return@withContext emptyList()
+            data.filter {
+                it.id != id && it.artistDisplay.equals(current.artistDisplay, ignoreCase = true)
+            }
+        }
 }
