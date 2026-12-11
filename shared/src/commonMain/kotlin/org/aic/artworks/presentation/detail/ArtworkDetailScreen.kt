@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -35,12 +36,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.aic.artworks.generated.resources.Res
+import org.aic.artworks.generated.resources.action_retry
 import org.aic.artworks.generated.resources.artist_label
 import org.aic.artworks.generated.resources.back
 import org.aic.artworks.generated.resources.date_label
 import org.aic.artworks.generated.resources.detail_title
+import org.aic.artworks.generated.resources.error_loading_desc
+import org.aic.artworks.generated.resources.error_loading_title
 import org.aic.artworks.generated.resources.language_toggle
 import org.aic.artworks.generated.resources.medium_label
 import org.aic.artworks.generated.resources.other_works_by_artist
@@ -56,7 +61,7 @@ import org.jetbrains.compose.resources.stringResource
 fun ArtworkDetailScreen(
     uiState: ArtworkDetailUiState,
     onBackClick: () -> Unit,
-    onRelatedArtworkClick: (Int) -> Unit,
+    onIntent: (ArtworkDetailIntent) -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
     modifier: Modifier = Modifier
@@ -125,6 +130,35 @@ fun ArtworkDetailScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            }
+
+            uiState.error != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stringResource(Res.string.error_loading_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(Res.string.error_loading_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onIntent(ArtworkDetailIntent.Retry) }) {
+                            Text(stringResource(Res.string.action_retry))
+                        }
+                    }
                 }
             }
 
@@ -233,7 +267,11 @@ fun ArtworkDetailScreen(
                             for (related in uiState.relatedArtworks) {
                                 ArtworkCard(
                                     artwork = related,
-                                    onClick = { onRelatedArtworkClick(related.id) }
+                                    onClick = {
+                                        onIntent(
+                                            ArtworkDetailIntent.RelatedArtworkClicked(related.id)
+                                        )
+                                    }
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                             }

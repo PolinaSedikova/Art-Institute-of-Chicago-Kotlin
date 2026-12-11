@@ -7,5 +7,8 @@ import org.aic.artworks.domain.model.Artwork
 data class ArtworkListUiState(
     val query: String = "",
     val artworks: List<Artwork> = emptyList(),
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val errorMessage: String? = null,
+    val canLoadMore: Boolean = true
 )
