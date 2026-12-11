@@ -96,7 +96,8 @@ python tools/check-strings.py
 
 - iOS-таргет не подключён: проект собирается под Android, Desktop и Web.
 - Изображения не загружаются: в UI используются буквенные заглушки (`imageId` уже приходит из API — задел на следующую веху).
-- На Web запросы идут напрямую с `localhost`; API отдаёт `Access-Control-Allow-Origin: *`, но при корпоративных прокси возможны ограничения.
+- На Web Cloudflare у AIC отдаёт **403** на `Referer: http://localhost`, поэтому в `webApp/src/wasmJsMain/resources/index.html` отключён Referer (`<meta name="referrer" content="no-referrer">`). Сам CORS при этом разрешён (`Access-Control-Allow-Origin: *`).
+- Анонимный лимит API — 60 запросов в минуту; глубокий поиск ограничен 1000 результатами.
 
 ## Скриншоты
 

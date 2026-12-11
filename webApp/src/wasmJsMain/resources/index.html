@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Cloudflare у api.artic.edu отдаёт 403 на Referer: localhost, поэтому для Web
+         отключаем Referer. На десктопе/Android заголовка нет и проблемы нет. -->
+    <meta name="referrer" content="no-referrer">
     <title>Art Institute of Chicago</title>
     <link type="text/css" rel="stylesheet" href="styles.css">
     <script type="application/javascript" src="webApp.js"></script>
