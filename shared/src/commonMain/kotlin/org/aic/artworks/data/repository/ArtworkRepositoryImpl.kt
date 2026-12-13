@@ -21,11 +21,15 @@ import org.aic.artworks.data.dto.toModel
 import org.aic.artworks.data.dto.toModelOrNull
 import org.aic.artworks.data.network.createHttpClient
 import org.aic.artworks.domain.model.Artwork
+import org.aic.artworks.domain.model.ArtworkDetails
 import org.aic.artworks.domain.repository.ArtworkRepository
 
 private const val FIELDS =
-    "id,title,artist_display,date_display,medium_display,image_id," +
+    "id,title,artist_id,artist_display,date_display,medium_display,image_id," +
         "department_title,place_of_origin,style_title,classification_title"
+
+private const val RELATED_LIMIT = 6
+private const val RELATED_TAKE = 3
 
 private val ARTWORK_ID_REGEX = Regex("^\\d+$")
 
@@ -66,51 +70,67 @@ class ArtworkRepositoryImpl(
         }
     }
 
-    override suspend fun getArtwork(id: Int): Artwork = withContext(Dispatchers.Default) {
-        mutex.withLock { cache[id] }?.let { return@withContext it }
-
-        try {
-            val artwork = client.get("$apiUrl/artworks/$id") {
-                parameter("fields", FIELDS)
-            }
-                .body<ArtworkResponseDto>()
-                .data
-                ?.toModel()
-                ?: error("Artwork $id not found")
-
-            mutex.withLock { cache[id] = artwork }
-            artwork
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            mockFallback?.firstOrNull { it.id == id } ?: throw e
-        }
-    }
-
-    override suspend fun getRelatedArtworks(id: Int): List<Artwork> =
+    /**
+     * Деталь за два запроса: сама работа + до 6 работ того же автора по `artist_id`.
+     * Ответ поиска уже содержит все поля, поэтому каждую связанную работу повторно не запрашиваем.
+     */
+    override suspend fun getArtworkDetails(id: Int): ArtworkDetails =
         withContext(Dispatchers.Default) {
-            val current = getArtwork(id)
-            if (current.artistDisplay.isBlank() || current.artistDisplay == "Unknown artist") {
-                return@withContext emptyList()
-            }
-
             try {
-                fetchPage(query = current.artistDisplay, page = 0, pageSize = 100).data
-                    .mapNotNull { it.toModelOrNull() }
-                    .filter {
-                        it.id != id &&
-                            it.artistDisplay.equals(current.artistDisplay, ignoreCase = true)
-                    }
+                val artwork = fetchArtwork(id)
+                val related = try {
+                    fetchRelated(artwork)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Связи не должны ронять экран детали.
+                    emptyList()
+                }
+                ArtworkDetails(artwork, related)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val fallback = mockFallback ?: throw e
-                fallback.filter {
-                    it.id != id &&
-                        it.artistDisplay.equals(current.artistDisplay, ignoreCase = true)
-                }
+                val artwork = fallback.firstOrNull { it.id == id } ?: throw e
+                val related = fallback
+                    .filter {
+                        it.id != id &&
+                            it.artistDisplay.equals(artwork.artistDisplay, ignoreCase = true)
+                    }
+                    .take(RELATED_TAKE)
+                ArtworkDetails(artwork, related)
             }
         }
+
+    private suspend fun fetchArtwork(id: Int): Artwork {
+        mutex.withLock { cache[id] }?.let { return it }
+
+        val artwork = client.get("$apiUrl/artworks/$id") {
+            parameter("fields", FIELDS)
+        }
+            .body<ArtworkResponseDto>()
+            .data
+            ?.toModel()
+            ?: error("Artwork $id not found")
+
+        mutex.withLock { cache[id] = artwork }
+        return artwork
+    }
+
+    private suspend fun fetchRelated(artwork: Artwork): List<Artwork> {
+        val artistId = artwork.artistId ?: return emptyList()
+
+        return client.get("$apiUrl/artworks/search") {
+            parameter("query[term][artist_id]", artistId)
+            parameter("limit", RELATED_LIMIT)
+            parameter("fields", FIELDS)
+        }
+            .body<ArtworksResponseDto>()
+            .data
+            .mapNotNull { it.toModelOrNull() }
+            .filter { it.id != artwork.id }
+            .take(RELATED_TAKE)
+    }
 
     private suspend fun fetchPage(
         query: String?,

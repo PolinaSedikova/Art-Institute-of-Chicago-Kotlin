@@ -33,6 +33,7 @@ private const val ARTWORKS_JSON = """
       "id": 16568,
       "title": "Water Lilies",
       "artist_display": "Claude Monet (French, 1840-1926)",
+      "artist_id": 35809,
       "date_display": "1906",
       "medium_display": "Oil on canvas",
       "image_id": "3c27b499-af56-f0d5-93b5-a7f2e1adcb19",
@@ -42,6 +43,38 @@ private const val ARTWORKS_JSON = """
       "classification_title": "oil on canvas",
       "unknown_field": { "nested": true }
     }
+  ]
+}
+"""
+
+private const val DETAIL_JSON = """
+{
+  "data": {
+    "id": 27992,
+    "title": "A Sunday on La Grande Jatte",
+    "artist_display": "Georges Seurat (French, 1859-1891)",
+    "artist_id": 40810,
+    "date_display": "1884/86",
+    "medium_display": "Oil on canvas",
+    "image_id": "2d484387-2509-5e8e-2c43-22f9981972eb",
+    "department_title": "Painting and Sculpture of Europe",
+    "place_of_origin": "France",
+    "style_title": "Pointillism",
+    "classification_title": "oil on canvas"
+  }
+}
+"""
+
+private const val RELATED_JSON = """
+{
+  "pagination": { "total": 13, "total_pages": 3, "current_page": 1 },
+  "data": [
+    { "id": 27992, "title": "A Sunday on La Grande Jatte", "artist_display": "Georges Seurat", "artist_id": 40810 },
+    { "id": 61616, "title": "Oil Sketch for A Sunday on La Grande Jatte", "artist_display": "Georges Seurat", "artist_id": 40810 },
+    { "id": 20199, "title": "Final Study for Bathers at Asnieres", "artist_display": "Georges Seurat", "artist_id": 40810 },
+    { "id": 150773, "title": "Seated Woman with a Parasol", "artist_display": "Georges Seurat", "artist_id": 40810 },
+    { "id": 154022, "title": "Trees", "artist_display": "Georges Seurat", "artist_id": 40810 },
+    { "id": 150774, "title": "Woman Walking with a Parasol", "artist_display": "Georges Seurat", "artist_id": 40810 }
   ]
 }
 """
@@ -90,6 +123,7 @@ class ArtworkRepositoryTest {
         assertEquals("Water Lilies", artwork.title)
         // "Claude Monet (French, 1840-1926)" -> "Claude Monet"
         assertEquals("Claude Monet", artwork.artistDisplay)
+        assertEquals(35809, artwork.artistId)
         assertEquals("Impressionism", artwork.style)
         assertEquals("Painting and Sculpture of Europe", artwork.department)
     }
@@ -139,16 +173,58 @@ class ArtworkRepositoryTest {
     }
 
     @Test
-    fun offlineDetailAndRelatedUseMocks() = runTest {
-        val repository = offlineRepository()
+    fun offlineDetailsUseMocks() = runTest {
+        val details = offlineRepository().getArtworkDetails(28067)
 
-        val artwork = repository.getArtwork(28067)
-        assertEquals("The Bedroom", artwork.title)
+        assertEquals("The Bedroom", details.artwork.title)
+        assertTrue(details.related.isNotEmpty())
+        assertTrue(
+            details.related.none { it.id == details.artwork.id },
+            "работа не должна быть в своих связях"
+        )
+        assertTrue(details.related.all { it.artistDisplay == details.artwork.artistDisplay })
+    }
 
-        val related = repository.getRelatedArtworks(28067)
-        assertTrue(related.isNotEmpty())
-        assertTrue(related.none { it.id == artwork.id }, "работа не должна быть в своих связях")
-        assertTrue(related.all { it.artistDisplay == artwork.artistDisplay })
+    @Test
+    fun detailMakesTwoRequestsAndUsesArtistFilter() = runTest {
+        var requests = 0
+        val engine = MockEngine { request ->
+            requests++
+            when (request.url.encodedPath) {
+                "/api/v1/artworks/27992" -> respond(DETAIL_JSON, HttpStatusCode.OK, jsonHeaders)
+                "/api/v1/artworks/search" -> {
+                    assertEquals("40810", request.url.parameters["query[term][artist_id]"])
+                    assertEquals("6", request.url.parameters["limit"])
+                    respond(RELATED_JSON, HttpStatusCode.OK, jsonHeaders)
+                }
+                else -> error("Unexpected request: ${request.url}")
+            }
+        }
+        val repository = ArtworkRepositoryImpl(createHttpClient(engine), TEST_API_URL)
+
+        val details = repository.getArtworkDetails(27992)
+
+        assertEquals(2, requests, "деталь должна стоить ровно 2 запроса")
+        assertEquals(27992, details.artwork.id)
+        assertEquals(40810, details.artwork.artistId)
+        assertEquals(3, details.related.size)
+        assertTrue(details.related.none { it.id == 27992 })
+    }
+
+    @Test
+    fun relatedFailureDoesNotBreakDetail() = runTest {
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/artworks/27992" -> respond(DETAIL_JSON, HttpStatusCode.OK, jsonHeaders)
+                else -> respond("", HttpStatusCode.InternalServerError)
+            }
+        }
+        val repository = ArtworkRepositoryImpl(createHttpClient(engine), TEST_API_URL)
+
+        val details = repository.getArtworkDetails(27992)
+
+        assertEquals(27992, details.artwork.id)
+        assertTrue(details.related.isEmpty())
     }
 
     @Test
@@ -159,6 +235,7 @@ class ArtworkRepositoryTest {
               "id": 16568,
               "title": "Water Lilies",
               "artist_display": "Claude Monet (French, 1840-1926)",
+              "artist_id": 35809,
               "unknown_field": "unexpected_data",
               "nested_unknown": { "foo": "bar" }
             }
@@ -167,6 +244,7 @@ class ArtworkRepositoryTest {
 
         assertEquals(16568, dto.id)
         assertEquals("Water Lilies", dto.title)
+        assertEquals(35809, dto.artistId)
         assertEquals("Claude Monet", dto.toModel().artistDisplay)
     }
 
@@ -178,6 +256,7 @@ class ArtworkRepositoryTest {
         assertEquals("Untitled", artwork.title)
         assertEquals("Unknown artist", artwork.artistDisplay)
         assertEquals("", artwork.mediumDisplay)
+        assertEquals(null, artwork.artistId)
     }
 
     @Test

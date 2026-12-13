@@ -8,6 +8,7 @@ data class ArtworkDto(
     val id: Int? = null,
     val title: String? = null,
     @SerialName("artist_display") val artistDisplay: String? = null,
+    @SerialName("artist_id") val artistId: Int? = null,
     @SerialName("date_display") val dateDisplay: String? = null,
     @SerialName("medium_display") val mediumDisplay: String? = null,
     @SerialName("image_id") val imageId: String? = null,

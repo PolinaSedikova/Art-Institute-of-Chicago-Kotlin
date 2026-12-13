@@ -16,6 +16,7 @@ fun ArtworkDto.toModel(): Artwork = Artwork(
     id = requireNotNull(id) { "Artwork id is missing in API response" },
     title = title?.takeIf { it.isNotBlank() } ?: "Untitled",
     artistDisplay = cleanArtistName(artistDisplay).ifBlank { "Unknown artist" },
+    artistId = artistId,
     dateDisplay = dateDisplay.orEmpty(),
     mediumDisplay = mediumDisplay.orEmpty(),
     imageId = imageId.orEmpty(),

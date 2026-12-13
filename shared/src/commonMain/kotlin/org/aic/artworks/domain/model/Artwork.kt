@@ -10,6 +10,7 @@ data class Artwork(
     val dateDisplay: String,
     val mediumDisplay: String,
     val imageId: String,
+    val artistId: Int? = null,
     val department: String = "",
     val placeOfOrigin: String = "",
     val style: String = "",

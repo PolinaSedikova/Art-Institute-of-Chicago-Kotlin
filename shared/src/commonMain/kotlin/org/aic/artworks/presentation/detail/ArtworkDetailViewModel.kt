@@ -34,12 +34,11 @@ class ArtworkDetailViewModel(
         loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val artwork = repository.getArtwork(artworkId)
-                val related = repository.getRelatedArtworks(artworkId)
+                val details = repository.getArtworkDetails(artworkId)
                 _uiState.update {
                     it.copy(
-                        artwork = artwork,
-                        relatedArtworks = related,
+                        artwork = details.artwork,
+                        relatedArtworks = details.related,
                         isLoading = false,
                         error = null
                     )
