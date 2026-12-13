@@ -31,7 +31,7 @@
 
 ## Сеть и данные (ЛР-4)
 
-**Стек:** Ktor Client 3.1.1, `kotlinx.serialization` 1.8.0, `kotlinx.coroutines`.
+**Стек:** Ktor Client 3.1.1, `kotlinx.serialization` 1.8.0, `kotlinx.coroutines`, Coil 3 (изображения).
 
 **Движки Ktor (`expect`/`actual`):**
 
@@ -67,6 +67,8 @@ aic.iiif.url=https://www.artic.edu/iiif/2
 
 **Устойчивость:** `ArtworkRepositoryImpl` кэширует детали под `Mutex`, пробрасывает `CancellationException` (отмена запроса не выглядит как ошибка сети) и поддерживает `mockFallback` — офлайн-каталог для тестов и демонстрации без сети (в приложении не включается).
 
+**Изображения:** карточки и экран деталей грузят работу из IIIF (`{IIIF_URL}/{image_id}/full/{width},/0/default.jpg`) через Coil 3 + Ktor. Пока картинка грузится или если её нет, остаётся буквенная заглушка. IIIF-сервер AIC отдаёт 403 без `Referer: artic.edu` или `AIC-User-Agent`, поэтому клиент изображений отправляет `AIC-User-Agent`.
+
 ## Запуск проекта
 
 ### Desktop (Windows / macOS / Linux)
@@ -95,8 +97,8 @@ python tools/check-strings.py
 ## Ограничения
 
 - iOS-таргет не подключён: проект собирается под Android, Desktop и Web.
-- Изображения не загружаются: в UI используются буквенные заглушки (`imageId` уже приходит из API — задел на следующую веху).
-- На Web Cloudflare у AIC отдаёт **403** на `Referer: http://localhost`, поэтому в `webApp/src/wasmJsMain/resources/index.html` отключён Referer (`<meta name="referrer" content="no-referrer">`). Сам CORS при этом разрешён (`Access-Control-Allow-Origin: *`).
+- На Android и Desktop картинки работ загружаются из IIIF. На Web остаются буквенные заглушки: Cloudflare у `www.artic.edu` блокирует запросы изображений из браузера (и `Referer: localhost`, и CORS-preflight с `AIC-User-Agent`).
+- На Web Cloudflare у AIC отдаёт **403** на `Referer: http://localhost`, поэтому в `webApp/src/wasmJsMain/resources/index.html` отключён Referer (`<meta name="referrer" content="no-referrer">`). Сам CORS для API при этом разрешён (`Access-Control-Allow-Origin: *`).
 - Анонимный лимит API — 60 запросов в минуту; глубокий поиск ограничен 1000 результатами.
 
 ## Скриншоты

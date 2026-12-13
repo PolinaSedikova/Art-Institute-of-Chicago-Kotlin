@@ -35,6 +35,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,7 @@ import org.aic.artworks.generated.resources.other_works_by_artist
 import org.aic.artworks.generated.resources.theme_toggle
 import org.aic.artworks.localization.LocalAppLanguage
 import org.aic.artworks.presentation.components.ArtworkCard
-import org.aic.artworks.presentation.components.ArtworkLetterPlaceholder
+import org.aic.artworks.presentation.components.ArtworkImage
 import org.aic.artworks.presentation.theme.LocalThemeIsDark
 import org.jetbrains.compose.resources.stringResource
 
@@ -187,10 +188,15 @@ fun ArtworkDetailScreen(
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            ArtworkLetterPlaceholder(
+                            ArtworkImage(
+                                imageId = artwork.imageId,
                                 title = artwork.title,
-                                size = 110.dp,
-                                fontSize = 42
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(240.dp),
+                                contentScale = ContentScale.Fit,
+                                imageWidth = 843,
+                                placeholderFontSize = 56
                             )
 
                             Spacer(modifier = Modifier.height(16.dp))

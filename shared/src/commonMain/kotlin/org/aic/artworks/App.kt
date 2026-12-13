@@ -7,6 +7,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
+import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.request.crossfade
+import org.aic.artworks.data.network.createImageHttpClient
 import org.aic.artworks.data.repository.ArtworkRepositoryImpl
 import org.aic.artworks.domain.repository.ArtworkRepository
 import org.aic.artworks.localization.AppLanguage
@@ -19,6 +24,15 @@ import org.aic.artworks.presentation.theme.AppTheme
 
 @Composable
 fun App() {
+    setSingletonImageLoaderFactory { context ->
+        ImageLoader.Builder(context)
+            .components {
+                add(KtorNetworkFetcherFactory(httpClient = { createImageHttpClient() }))
+            }
+            .crossfade(true)
+            .build()
+    }
+
     val repository: ArtworkRepository = remember { ArtworkRepositoryImpl() }
 
     val initialDarkTheme = isSystemInDarkTheme()
