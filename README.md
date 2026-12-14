@@ -69,7 +69,7 @@ aic.iiif.url=https://www.artic.edu/iiif/2
 
 **Устойчивость:** `ArtworkRepositoryImpl` кэширует детали под `Mutex`, пробрасывает `CancellationException` (отмена запроса не выглядит как ошибка сети) и поддерживает `mockFallback` — офлайн-каталог для тестов и демонстрации без сети (в приложении не включается). Ошибка загрузки связанных работ не роняет экран детали: работа показывается без блока «Другие работы этого автора».
 
-**Изображения:** карточки и экран деталей грузят работу из IIIF (`{IIIF_URL}/{image_id}/full/{width},/0/default.jpg`) через Coil 3 + Ktor. Пока картинка грузится или если её нет, остаётся буквенная заглушка. IIIF-сервер AIC отдаёт 403 без `Referer: artic.edu` или `AIC-User-Agent`, поэтому клиент изображений отправляет `AIC-User-Agent`.
+**Изображения:** карточки и экран деталей грузят работу из IIIF (`{IIIF_URL}/{image_id}/full/{width},/0/default.jpg`) через Coil 3 + Ktor. Пока картинка грузится или если её нет, остаётся буквенная заглушка. IIIF-сервер AIC отдаёт 403 без `Referer: artic.edu` или `AIC-User-Agent`, поэтому на Android/Desktop клиент изображений отправляет `AIC-User-Agent`, а на Web работает обычный `Referer` (если страница открыта не с `localhost`).
 
 ## Запуск проекта
 
@@ -79,9 +79,30 @@ aic.iiif.url=https://www.artic.edu/iiif/2
 ```
 
 ### Web (Браузер / Wasm)
+
+Dev-режим (на `localhost` картинки будут заглушками):
 ```bash
 ./gradlew :webApp:wasmJsBrowserDevelopmentRun
 ```
+открыть `http://localhost:8080`.
+
+Чтобы увидеть картинки, запусти сборку не с `localhost`:
+```bash
+./gradlew :webApp:wasmJsBrowserDistribution
+python -m http.server 8765 --bind 127.0.0.2 --directory webApp/build/dist/wasmJs/productionExecutable
+```
+и открой `http://127.0.0.2:8765`.
+
+### Почему на `localhost` нет картинок
+
+AIC (Cloudflare) проверяет `Referer`:
+
+| Адрес страницы | API | Картинки |
+|---|:---:|:---:|
+| `localhost`, `127.0.0.1` | 200 только без Referer | 403 |
+| `127.0.0.2`, LAN-IP, домен | 200 | 200 |
+
+На `localhost` условия несовместимы: для API нужен пустой Referer, а для картинок — непустой и не localhost. Поэтому `no-referrer` включается только на localhost (`index.html`), а на остальных адресах Referer остаётся и работают и данные, и изображения.
 
 ### Android
 Запуск конфигурации `androidApp` в Android Studio на эмуляторе или подключенном устройстве.
@@ -99,8 +120,8 @@ python tools/check-strings.py
 ## Ограничения
 
 - iOS-таргет не подключён: проект собирается под Android, Desktop и Web.
-- На Android и Desktop картинки работ загружаются из IIIF. На Web остаются буквенные заглушки: Cloudflare у `www.artic.edu` блокирует запросы изображений из браузера (и `Referer: localhost`, и CORS-preflight с `AIC-User-Agent`).
-- На Web Cloudflare у AIC отдаёт **403** на `Referer: http://localhost`, поэтому в `webApp/src/wasmJsMain/resources/index.html` отключён Referer (`<meta name="referrer" content="no-referrer">`). Сам CORS для API при этом разрешён (`Access-Control-Allow-Origin: *`).
+- Картинки на Web зависят от `Referer`: на `localhost` AIC отдаёт **403** (браузер шлёт `Referer: localhost`), поэтому там показываются буквенные заглушки. На `127.0.0.2`, LAN-IP или домене `Referer` непустой и не localhost — картинки грузятся. В `index.html` `no-referrer` включается только для localhost.
+- Для API на localhost AIC тоже отдаёт **403** на `Referer: localhost`, поэтому Referer отключается только там; на остальных адресах он нужен для картинок. Сам CORS при этом разрешён (`Access-Control-Allow-Origin: *`).
 - Анонимный лимит API — 60 запросов в минуту; глубокий поиск ограничен 1000 результатами.
 
 ## Скриншоты

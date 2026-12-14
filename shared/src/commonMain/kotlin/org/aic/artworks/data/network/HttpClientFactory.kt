@@ -8,8 +8,6 @@ import io.ktor.client.request.header
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
-private const val AIC_USER_AGENT = "ArtInstituteChicagoKMP/1.0 (student project)"
-
 fun createHttpClient(
     engine: HttpClientEngine = createHttpClientEngine()
 ): HttpClient = HttpClient(engine) {
@@ -25,11 +23,12 @@ fun createHttpClient(
 }
 
 /**
- * Клиент для загрузки изображений: IIIF у AIC отдаёт 403 без `Referer: artic.edu`
- * или `AIC-User-Agent`. На Web Referer подставить нельзя, поэтому используем заголовок.
+ * Клиент для загрузки изображений. AIC (IIIF) отдаёт 403 без `Referer: artic.edu`
+ * или `AIC-User-Agent`. На Android/Desktop ставим заголовок, на Web — ничего:
+ * там заголовок вызвал бы preflight, а нужный Referer браузер отправляет сам.
  */
 fun createImageHttpClient(): HttpClient = createHttpClient().config {
     defaultRequest {
-        header("AIC-User-Agent", AIC_USER_AGENT)
+        imageRequestHeaders.forEach { (name, value) -> header(name, value) }
     }
 }
