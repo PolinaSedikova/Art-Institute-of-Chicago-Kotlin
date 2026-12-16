@@ -16,4 +16,7 @@
     <string name="language_toggle">Toggle language</string>
     <string name="theme_dark">Dark theme</string>
     <string name="theme_light">Light theme</string>
+    <string name="error_loading_title">Data Loading Error</string>
+    <string name="error_loading_desc">Failed to fetch data from the network. Please check your internet connection.</string>
+    <string name="action_retry">Retry</string>
 </resources>
