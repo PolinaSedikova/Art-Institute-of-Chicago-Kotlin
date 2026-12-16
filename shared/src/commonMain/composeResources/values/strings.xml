@@ -19,4 +19,20 @@
     <string name="error_loading_title">Data Loading Error</string>
     <string name="error_loading_desc">Failed to fetch data from the network. Please check your internet connection.</string>
     <string name="action_retry">Retry</string>
+    <string name="action_add_favorite">Add to favorites</string>
+    <string name="action_remove_favorite">Remove from favorites</string>
+    <string name="filter_all">All</string>
+    <string name="filter_favorites">Favorites (%1$d)</string>
+    <string name="empty_favorites_title">No favorites yet</string>
+    <string name="empty_favorites_desc">Tap the heart on any artwork to save it here. Favorites are stored on this device and survive a restart.</string>
+    <string name="offline_banner">Offline mode: showing saved artworks</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_export_favorites">Export favorites</string>
+    <string name="export_saved_to">Saved to: %1$s</string>
+    <string name="export_downloaded">File downloaded — check your browser downloads</string>
+    <string name="export_not_supported">File export is not supported on this platform</string>
+    <string name="export_no_data">Nothing to export: the favorites list is empty</string>
+    <string name="export_failed">Failed to save the file: %1$s</string>
+    <string name="select_artwork_title">Select an artwork</string>
+    <string name="select_artwork_desc">Pick a card in the catalog to see its details and related works here</string>
 </resources>

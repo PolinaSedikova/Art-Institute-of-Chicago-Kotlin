@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import kotlin.reflect.KClass
+import org.aic.artworks.data.storage.AppSettingsStore
 import org.aic.artworks.domain.repository.ArtworkRepository
 import org.aic.artworks.presentation.navigation.Navigator
 
 class ArtworkDetailViewModelFactory(
     private val navigator: Navigator,
-    private val repository: ArtworkRepository
+    private val repository: ArtworkRepository,
+    private val settingsStore: AppSettingsStore,
 ) : ViewModelProvider.Factory {
 
     companion object {
@@ -28,7 +30,8 @@ class ArtworkDetailViewModelFactory(
         return ArtworkDetailViewModel(
             artworkId = id,
             navigator = navigator,
-            repository = repository
+            repository = repository,
+            settingsStore = settingsStore,
         ) as T
     }
 }

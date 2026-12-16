@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.aic.artworks.data.repository.ArtworkRepositoryImpl
+import org.aic.artworks.data.storage.AppSettingsStore
+import org.aic.artworks.data.storage.InMemoryKeyValueStore
 import org.aic.artworks.domain.repository.ArtworkRepository
 import org.aic.artworks.presentation.navigation.Navigator
 import org.aic.artworks.presentation.navigation.Screen
@@ -17,16 +19,31 @@ import org.aic.artworks.presentation.navigation.Screen
 class ArtworkDetailViewModel(
     private val artworkId: Int,
     private val navigator: Navigator,
-    private val repository: ArtworkRepository = ArtworkRepositoryImpl()
+    private val repository: ArtworkRepository = ArtworkRepositoryImpl(),
+    private val settingsStore: AppSettingsStore = AppSettingsStore(InMemoryKeyValueStore()),
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ArtworkDetailUiState(isLoading = true))
+    private val _uiState = MutableStateFlow(
+        ArtworkDetailUiState(
+            isLoading = true,
+            favoriteIds = settingsStore.favoriteIds.value,
+        )
+    )
     val uiState: StateFlow<ArtworkDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
 
     init {
+        observeFavorites()
         loadDetails()
+    }
+
+    private fun observeFavorites() {
+        viewModelScope.launch {
+            settingsStore.favoriteIds.collect { ids ->
+                _uiState.update { it.copy(favoriteIds = ids) }
+            }
+        }
     }
 
     private fun loadDetails() {
@@ -40,7 +57,8 @@ class ArtworkDetailViewModel(
                         artwork = details.artwork,
                         relatedArtworks = details.related,
                         isLoading = false,
-                        error = null
+                        isOffline = details.isFromCache,
+                        error = null,
                     )
                 }
             } catch (e: CancellationException) {
@@ -49,7 +67,7 @@ class ArtworkDetailViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = e.message ?: "Failed to load artwork details"
+                        error = e.message ?: "Failed to load artwork details",
                     )
                 }
             }
@@ -60,6 +78,8 @@ class ArtworkDetailViewModel(
         when (intent) {
             is ArtworkDetailIntent.RelatedArtworkClicked ->
                 navigator.addToBackStack(Screen.Detail(intent.id))
+
+            is ArtworkDetailIntent.ToggleFavorite -> settingsStore.toggleFavorite(intent.id)
 
             is ArtworkDetailIntent.Retry -> loadDetails()
         }

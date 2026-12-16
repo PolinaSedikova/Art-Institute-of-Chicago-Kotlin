@@ -9,6 +9,9 @@ data class ArtworkListUiState(
     val artworks: List<Artwork> = emptyList(),
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val isOffline: Boolean = false,
+    val favoritesOnly: Boolean = false,
+    val favoriteIds: Set<Int> = emptySet(),
     val errorMessage: String? = null,
-    val canLoadMore: Boolean = true
+    val canLoadMore: Boolean = true,
 )

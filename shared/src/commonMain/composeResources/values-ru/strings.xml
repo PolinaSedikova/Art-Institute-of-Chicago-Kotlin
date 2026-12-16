@@ -19,4 +19,20 @@
     <string name="error_loading_title">Ошибка загрузки данных</string>
     <string name="error_loading_desc">Не удалось загрузить данные из сети. Проверьте подключение к интернету.</string>
     <string name="action_retry">Повторить</string>
+    <string name="action_add_favorite">Добавить в избранное</string>
+    <string name="action_remove_favorite">Убрать из избранного</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_favorites">Избранное (%1$d)</string>
+    <string name="empty_favorites_title">Пока нет избранного</string>
+    <string name="empty_favorites_desc">Нажмите на сердечко у любой работы, чтобы сохранить её здесь. Избранное хранится на устройстве и переживает перезапуск.</string>
+    <string name="offline_banner">Офлайн-режим: показаны сохранённые работы</string>
+    <string name="action_refresh">Обновить</string>
+    <string name="action_export_favorites">Экспорт избранного</string>
+    <string name="export_saved_to">Файл сохранён: %1$s</string>
+    <string name="export_downloaded">Файл скачан — проверьте загрузки браузера</string>
+    <string name="export_not_supported">Экспорт файла не поддерживается на этой платформе</string>
+    <string name="export_no_data">Нечего экспортировать: список избранного пуст</string>
+    <string name="export_failed">Не удалось сохранить файл: %1$s</string>
+    <string name="select_artwork_title">Выберите работу</string>
+    <string name="select_artwork_desc">Выберите карточку в каталоге, чтобы увидеть здесь детали и связанные работы</string>
 </resources>

@@ -1,5 +1,6 @@
 package org.aic.artworks.presentation.detail
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.Card
@@ -40,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.aic.artworks.generated.resources.Res
+import org.aic.artworks.generated.resources.action_add_favorite
+import org.aic.artworks.generated.resources.action_remove_favorite
 import org.aic.artworks.generated.resources.action_retry
 import org.aic.artworks.generated.resources.artist_label
 import org.aic.artworks.generated.resources.back
@@ -54,6 +59,7 @@ import org.aic.artworks.generated.resources.theme_toggle
 import org.aic.artworks.localization.LocalAppLanguage
 import org.aic.artworks.presentation.components.ArtworkCard
 import org.aic.artworks.presentation.components.ArtworkImage
+import org.aic.artworks.presentation.components.OfflineBanner
 import org.aic.artworks.presentation.theme.LocalThemeIsDark
 import org.jetbrains.compose.resources.stringResource
 
@@ -65,9 +71,12 @@ fun ArtworkDetailScreen(
     onIntent: (ArtworkDetailIntent) -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    columns: Int = 1
 ) {
     val isDark = LocalThemeIsDark.current
+    val artwork = uiState.artwork
+    val isFavorite = artwork != null && artwork.id in uiState.favoriteIds
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -90,6 +99,33 @@ fun ArtworkDetailScreen(
                     }
                 },
                 actions = {
+                    if (artwork != null) {
+                        IconButton(
+                            onClick = {
+                                onIntent(ArtworkDetailIntent.ToggleFavorite(artwork.id))
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) {
+                                    Icons.Filled.Favorite
+                                } else {
+                                    Icons.Filled.FavoriteBorder
+                                },
+                                contentDescription = stringResource(
+                                    if (isFavorite) {
+                                        Res.string.action_remove_favorite
+                                    } else {
+                                        Res.string.action_add_favorite
+                                    }
+                                ),
+                                tint = if (isFavorite) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
                     TextButton(
                         onClick = onToggleLanguage,
                         contentPadding = PaddingValues(horizontal = 8.dp)
@@ -163,8 +199,7 @@ fun ArtworkDetailScreen(
                 }
             }
 
-            uiState.artwork != null -> {
-                val artwork = uiState.artwork
+            artwork != null -> {
                 val scrollState = rememberScrollState()
 
                 Column(
@@ -174,6 +209,11 @@ fun ArtworkDetailScreen(
                         .verticalScroll(scrollState)
                         .padding(16.dp)
                 ) {
+                    if (uiState.isOffline) {
+                        OfflineBanner(onRefresh = { onIntent(ArtworkDetailIntent.Retry) })
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
@@ -260,22 +300,71 @@ fun ArtworkDetailScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            for (related in uiState.relatedArtworks) {
-                                ArtworkCard(
-                                    artwork = related,
-                                    onClick = {
-                                        onIntent(
-                                            ArtworkDetailIntent.RelatedArtworkClicked(related.id)
-                                        )
-                                    }
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
-                        }
+                        RelatedArtworks(
+                            related = uiState.relatedArtworks,
+                            columns = columns,
+                            favoriteIds = uiState.favoriteIds,
+                            onIntent = onIntent
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RelatedArtworks(
+    related: List<org.aic.artworks.domain.model.Artwork>,
+    columns: Int,
+    favoriteIds: Set<Int>,
+    onIntent: (ArtworkDetailIntent) -> Unit
+) {
+    if (columns <= 1) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            for (artwork in related) {
+                ArtworkCard(
+                    artwork = artwork,
+                    isFavorite = artwork.id in favoriteIds,
+                    onToggleFavorite = {
+                        onIntent(ArtworkDetailIntent.ToggleFavorite(artwork.id))
+                    },
+                    onClick = {
+                        onIntent(ArtworkDetailIntent.RelatedArtworkClicked(artwork.id))
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        related.chunked(columns).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                row.forEach { artwork ->
+                    ArtworkCard(
+                        artwork = artwork,
+                        isFavorite = artwork.id in favoriteIds,
+                        onToggleFavorite = {
+                            onIntent(ArtworkDetailIntent.ToggleFavorite(artwork.id))
+                        },
+                        onClick = {
+                            onIntent(ArtworkDetailIntent.RelatedArtworkClicked(artwork.id))
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(columns - row.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

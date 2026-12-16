@@ -12,25 +12,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,11 +50,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.aic.artworks.generated.resources.Res
+import org.aic.artworks.generated.resources.action_export_favorites
 import org.aic.artworks.generated.resources.action_retry
 import org.aic.artworks.generated.resources.catalog_title
 import org.aic.artworks.generated.resources.empty_catalog
+import org.aic.artworks.generated.resources.empty_favorites_desc
+import org.aic.artworks.generated.resources.empty_favorites_title
 import org.aic.artworks.generated.resources.error_loading_desc
 import org.aic.artworks.generated.resources.error_loading_title
+import org.aic.artworks.generated.resources.filter_all
+import org.aic.artworks.generated.resources.filter_favorites
 import org.aic.artworks.generated.resources.language_toggle
 import org.aic.artworks.generated.resources.nothing_found
 import org.aic.artworks.generated.resources.search_clear
@@ -55,6 +67,7 @@ import org.aic.artworks.generated.resources.search_placeholder
 import org.aic.artworks.generated.resources.theme_toggle
 import org.aic.artworks.localization.LocalAppLanguage
 import org.aic.artworks.presentation.components.ArtworkCard
+import org.aic.artworks.presentation.components.OfflineBanner
 import org.aic.artworks.presentation.theme.LocalThemeIsDark
 import org.jetbrains.compose.resources.stringResource
 
@@ -62,16 +75,21 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun ArtworkListScreen(
     state: ArtworkListUiState,
-    listState: LazyListState,
+    listState: LazyGridState,
+    columns: Int,
     onIntent: (ArtworkListIntent) -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
+    onExportFavorites: () -> Unit,
+    isExporting: Boolean,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalThemeIsDark.current
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -82,6 +100,24 @@ fun ArtworkListScreen(
                     )
                 },
                 actions = {
+                    IconButton(
+                        onClick = onExportFavorites,
+                        enabled = state.favoriteIds.isNotEmpty() && !isExporting
+                    ) {
+                        if (isExporting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = stringResource(Res.string.action_export_favorites),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                     TextButton(
                         onClick = onToggleLanguage,
                         contentPadding = PaddingValues(horizontal = 8.dp)
@@ -159,6 +195,43 @@ fun ArtworkListScreen(
                 )
             )
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = !state.favoritesOnly,
+                    onClick = { onIntent(ArtworkListIntent.SetFavoritesOnly(false)) },
+                    label = { Text(stringResource(Res.string.filter_all)) }
+                )
+                FilterChip(
+                    selected = state.favoritesOnly,
+                    onClick = { onIntent(ArtworkListIntent.SetFavoritesOnly(true)) },
+                    label = {
+                        Text(
+                            stringResource(
+                                Res.string.filter_favorites,
+                                state.favoriteIds.size
+                            )
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
+            }
+
+            if (state.isOffline) {
+                OfflineBanner(onRefresh = { onIntent(ArtworkListIntent.Retry) })
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
             when {
                 state.isLoading -> {
                     Box(
@@ -197,6 +270,13 @@ fun ArtworkListScreen(
                     }
                 }
 
+                state.favoritesOnly && state.artworks.isEmpty() -> {
+                    EmptyState(
+                        title = stringResource(Res.string.empty_favorites_title),
+                        description = stringResource(Res.string.empty_favorites_desc)
+                    )
+                }
+
                 state.artworks.isEmpty() && state.query.isNotBlank() -> {
                     Box(
                         modifier = Modifier
@@ -230,10 +310,12 @@ fun ArtworkListScreen(
                 }
 
                 else -> {
-                    LazyColumn(
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns.coerceAtLeast(1)),
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(
@@ -242,12 +324,21 @@ fun ArtworkListScreen(
                         ) { artwork ->
                             ArtworkCard(
                                 artwork = artwork,
-                                onClick = { onIntent(ArtworkListIntent.CardClicked(artwork.id)) }
+                                isFavorite = artwork.id in state.favoriteIds,
+                                onToggleFavorite = {
+                                    onIntent(ArtworkListIntent.ToggleFavorite(artwork.id))
+                                },
+                                onClick = {
+                                    onIntent(ArtworkListIntent.CardClicked(artwork.id))
+                                }
                             )
                         }
 
                         if (state.canLoadMore) {
-                            item(key = "load_more_footer") {
+                            item(
+                                key = "load_more_footer",
+                                span = { GridItemSpan(maxLineSpan) }
+                            ) {
                                 LaunchedEffect(state.artworks.size) {
                                     onIntent(ArtworkListIntent.LoadMore)
                                 }
@@ -269,6 +360,35 @@ fun ArtworkListScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(
+    title: String,
+    description: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

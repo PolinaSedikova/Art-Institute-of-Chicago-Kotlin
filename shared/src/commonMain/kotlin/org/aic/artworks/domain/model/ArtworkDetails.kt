@@ -6,4 +6,5 @@ import androidx.compose.runtime.Immutable
 data class ArtworkDetails(
     val artwork: Artwork,
     val related: List<Artwork> = emptyList(),
+    val isFromCache: Boolean = false,
 )
