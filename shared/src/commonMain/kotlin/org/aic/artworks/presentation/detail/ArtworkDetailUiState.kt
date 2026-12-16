@@ -8,5 +8,7 @@ data class ArtworkDetailUiState(
     val artwork: Artwork? = null,
     val relatedArtworks: List<Artwork> = emptyList(),
     val isLoading: Boolean = false,
-    val error: String? = null
+    val isOffline: Boolean = false,
+    val favoriteIds: Set<Int> = emptySet(),
+    val error: String? = null,
 )

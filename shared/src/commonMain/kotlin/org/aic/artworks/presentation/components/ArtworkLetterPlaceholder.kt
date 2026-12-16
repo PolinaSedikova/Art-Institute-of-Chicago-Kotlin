@@ -21,7 +21,7 @@ import kotlin.math.abs
 fun ArtworkLetterPlaceholder(
     title: String,
     modifier: Modifier = Modifier,
-    size: Dp = 56.dp,
+    size: Dp? = 56.dp,
     fontSize: Int = 22
 ) {
     val initialLetter = title.firstOrNull { it.isLetter() }?.uppercaseChar()?.toString() ?: "?"
@@ -29,7 +29,7 @@ fun ArtworkLetterPlaceholder(
 
     Box(
         modifier = modifier
-            .size(size)
+            .then(if (size != null) Modifier.size(size) else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(backgroundColor),
         contentAlignment = Alignment.Center

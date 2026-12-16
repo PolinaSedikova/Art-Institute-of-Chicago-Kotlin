@@ -12,3 +12,5 @@ captures/
 *.apk
 *.aab
 kotlin-js-store/
+
+.pocketcoder/
