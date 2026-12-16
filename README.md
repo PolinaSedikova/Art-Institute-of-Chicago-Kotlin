@@ -1,6 +1,6 @@
 # Art Institute of Chicago (Compose Multiplatform)
 
-Учебный проект каталога экспонатов Чикагского института искусств: **ЛР-1 (Веха В1 «Каркас»)** и **ЛР-4 (Веха В2 «Сеть»)** — реальные данные из открытого API [Art Institute of Chicago](https://api.artic.edu/docs/).
+Учебный проект каталога экспонатов Чикагского института искусств: **ЛР-1 (Веха В1 «Каркас»)**, **ЛР-4 (Веха В2 «Сеть»)** и **ЛР-5 (Веха В3 «Хранилище и платформа»)** — реальные данные из открытого API [Art Institute of Chicago](https://api.artic.edu/docs/).
 
 ## Архитектура проекта
 
@@ -10,7 +10,9 @@
   - `domain` — доменная модель (`Artwork`) и интерфейс репозитория (`ArtworkRepository`);
   - `data/network` — `expect`/`actual` движки Ktor и фабрика `HttpClient`;
   - `data/dto` — DTO ответов API, мапперы и очистка имени автора;
-  - `data/repository` — `ArtworkRepositoryImpl` (сеть, пагинация, поиск, кэш) и мок-каталог как офлайн-фолбэк и фикстура для тестов;
+  - `data/storage` — собственное key-value хранилище (`KeyValueStore`, `expect`/`actual`) и `AppSettingsStore` с настройками и избранным;
+  - `data/export` — экспорт избранного в CSV (`expect`/`actual` для Android, Desktop и Web);
+  - `data/repository` — `ArtworkRepositoryImpl` (сеть, пагинация, поиск, офлайн-кэш) и мок-каталог как фикстура для тестов;
   - `presentation` — экраны каталога (`list`) и деталей (`detail`), MVI-архитектура (`State`, `Intent`, `ViewModel`), `Navigator` + ViewModel-фабрики на Compose Navigation 3 (`NavDisplay`, `NavKey`), компоненты и темы оформления;
   - `composeResources` — официальные ресурсы локализации на русском (`values-ru`) и английском (`values`);
   - `commonTest` — тесты репозитория, мапперов и навигации на Ktor `MockEngine`.
@@ -28,6 +30,10 @@
 5. **Деталь и связанные работы:** деталь стоит два запроса — сама работа (`/artworks/{id}`) и до 6 работ того же автора по `artist_id`, из них показываются 3. Ответ поиска уже содержит все поля, поэтому каждая связанная работа повторно не запрашивается. Переход по связанным картинам формирует стек; «Назад» возвращает строго по одному экрану.
 6. **Темы оформления:** светлая и тёмная темы Material 3 с высокой контрастностью.
 7. **Локализация:** русский и английский языки в рантайме, без захардкоженных строк в коде.
+8. **Избранное:** сердечко на карточке и на экране деталей, фильтр «Избранное (n)», список хранится на устройстве.
+9. **Персистентность:** тема, язык, последний запрос, фильтр и избранное переживают перезапуск на всех трёх таргетах.
+10. **Адаптивность:** < 600 dp — один экран и одна колонка, 600–839 dp — две колонки каталога, ≥ 840 dp — Master-Detail (каталог 40% / деталь 60%).
+11. **Экспорт избранного:** CSV-файл средствами платформы (Desktop — файл и путь в сообщении, Web — скачивание, Android — app-specific Downloads).
 
 ## Сеть и данные (ЛР-4)
 
@@ -70,6 +76,36 @@ aic.iiif.url=https://www.artic.edu/iiif/2
 **Устойчивость:** `ArtworkRepositoryImpl` кэширует детали под `Mutex`, пробрасывает `CancellationException` (отмена запроса не выглядит как ошибка сети) и поддерживает `mockFallback` — офлайн-каталог для тестов и демонстрации без сети (в приложении не включается). Ошибка загрузки связанных работ не роняет экран детали: работа показывается без блока «Другие работы этого автора».
 
 **Изображения:** карточки и экран деталей грузят работу из IIIF (`{IIIF_URL}/{image_id}/full/{width},/0/default.jpg`) через Coil 3 + Ktor. Пока картинка грузится или если её нет, остаётся буквенная заглушка. IIIF-сервер AIC отдаёт 403 без `Referer: artic.edu` или `AIC-User-Agent`, поэтому на Android/Desktop клиент изображений отправляет `AIC-User-Agent`, а на Web работает обычный `Referer` (если страница открыта не с `localhost`).
+
+## Хранилище и платформа (ЛР-5 / В3)
+
+**Своё key-value хранилище:** интерфейс `KeyValueStore` в `commonMain`, реализация — на каждом объявленном таргете:
+
+| Платформа | Реализация | Где лежит |
+|---|---|---|
+| Android | `SharedPreferences` (`AndroidStorageHolder` инициализируется в `MainActivity`) | `art_institute_prefs` |
+| Desktop JVM | файл на ключ в UTF-8 | `~/.artinstitute/storage/<hex>.dat` |
+| Web (WasmJS) | `window.localStorage` через `js()` | хранилище браузера |
+
+SQLDelight и БД не используются. Миграций формата нет: повреждённое значение считается отсутствующим (`try/catch`), приложение стартует с настройками по умолчанию.
+
+**Ключи хранилища:**
+
+| Ключ | Что хранит | Формат |
+|---|---|---|
+| `pref_dark_theme` | выбор темы | `"true"` / `"false"`; отсутствие = системная тема |
+| `pref_language` | язык интерфейса | `"ru"` / `"en"` |
+| `pref_last_query` | последний поисковый запрос | строка |
+| `pref_favorites_only` | активный фильтр «Избранное» | `"true"` / `"false"` |
+| `pref_favorite_ids` | избранные работы | JSON-массив `id` |
+| `cache_artworks_v1` | офлайн-кэш карточек | JSON `id -> CachedArtworkDto` |
+| `cache_feed_ids_v1` | порядок ленты по умолчанию | JSON-массив `id` |
+
+**Офлайн-режим:** модель ответа (`ArtworkDto`), домен (`Artwork`) и модель кэша (`CachedArtworkDto`) разделены. Кэш пишется в `KeyValueStore`, избранное в нём закрепляется, не-избранные записи ограничены 80. Когда сеть недоступна, `getArtworks` и `getArtworkDetails` отдают сохранённые данные с флагом `isFromCache`, экран показывает баннер «Офлайн-режим» и кнопку «Обновить»; связанные работы при офлайне собираются из кэша по `artistId`.
+
+**Адаптивность:** только `BoxWithConstraints` по фактической ширине: `< 600.dp` — однопанельная навигация и одна колонка, `600..839.dp` — две колонки каталога, `≥ 840.dp` — Master-Detail (каталог 40% / деталь 60% с заглушкой). Desktop-окно стартует 1200×800, чтобы двухпанельный режим был виден сразу.
+
+**Платформенная фича:** `expect suspend fun exportTextFile(fileName, content): ExportResult`. Android пишет CSV в app-specific Downloads (без разрешений), Desktop — в `~/.artinstitute/exports` и показывает путь, Web — скачивает через `Blob` и `<a download>`. Кнопка экспорта доступна при непустом избранном, результат показывается в snackbar.
 
 ## Запуск проекта
 
@@ -117,34 +153,30 @@ AIC (Cloudflare) проверяет `Referer`:
 python tools/check-strings.py
 ```
 
+### Проверка В3 вручную
+
+1. **Персистентность.** Переключить тему, язык, добавить 2–3 работы в избранное, включить фильтр «Избранное», перезапустить приложение — всё восстанавливается. На Desktop ключи лежат в `~/.artinstitute/storage`, на Android — в `SharedPreferences`, на Web — в `localStorage`.
+2. **Адаптив.** Потянуть край desktop-окна: `< 600 dp` — одна колонка, `600–839 dp` — две колонки каталога, `≥ 840 dp` — каталог и деталь рядом; выбранная работа и скролл не сбрасываются.
+3. **Офлайн.** Загрузить каталог, выключить сеть, нажать «Обновить» — появится баннер «Офлайн-режим», карточки и детали открываются из кэша; после включения сети «Обновить» возвращает свежие данные.
+4. **Экспорт.** Добавить работу в избранное и нажать иконку экспорта: Desktop покажет путь к CSV, Web скачает файл, Android сохранит его в app-specific Downloads.
+5. **Ресурсы.** Строки и файл экспорта одинаково работают в Android, Desktop и Web-сборках (`python tools/check-strings.py` — 0 расхождений).
+
 ## Ограничения
 
 - iOS-таргет не подключён: проект собирается под Android, Desktop и Web.
 - Картинки на Web зависят от `Referer`: на `localhost` AIC отдаёт **403** (браузер шлёт `Referer: localhost`), поэтому там показываются буквенные заглушки. На `127.0.0.2`, LAN-IP или домене `Referer` непустой и не localhost — картинки грузятся. В `index.html` `no-referrer` включается только для localhost.
 - Для API на localhost AIC тоже отдаёт **403** на `Referer: localhost`, поэтому Referer отключается только там; на остальных адресах он нужен для картинок. Сам CORS при этом разрешён (`Access-Control-Allow-Origin: *`).
 - Анонимный лимит API — 60 запросов в минуту; глубокий поиск ограничен 1000 результатами.
+- Офлайн гарантирует каталог, карточки и избранное; изображения в офлайне зависят от дискового кэша Coil и на Web могут не показаться (останется буквенная заглушка).
 
 ## Скриншоты
 
-### Android
-| Тёмная тема | Светлая тема | Поиск и фильтрация |
+### Desktop (1200×800, Master-Detail)
+| Каталог | Избранное (3) | Деталь и связанные работы |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/android_list_dark.png" width="220" /> | <img src="docs/screenshots/android_list_light.png" width="220" /> | <img src="docs/screenshots/android_search_filter.png" width="220" /> |
+| <img src="docs/screenshots/desktop_master_detail.png" width="340" /> | <img src="docs/screenshots/desktop_favorites.png" width="340" /> | <img src="docs/screenshots/desktop_detail.png" width="340" /> |
 
-| Экран деталей | Связанные работы | Ничего не найдено |
+### Android (одна колонка)
+| Каталог | Избранное (3) | Деталь |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/android_detail.png" width="220" /> | <img src="docs/screenshots/android_detail_related.png" width="220" /> | <img src="docs/screenshots/android_search_empty.png" width="220" /> |
-
-### Web (WebAssembly)
-| Каталог (RU, тёмная) | Каталог (EN, тёмная) | Каталог (EN, светлая) |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/web_dark_ru.png" width="280" /> | <img src="docs/screenshots/web_dark_en.png" width="280" /> | <img src="docs/screenshots/web_light_en.png" width="280" /> |
-
-| Поиск и фильтрация | Экран деталей | Ничего не найдено |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/web_search_filter.png" width="280" /> | <img src="docs/screenshots/web_detail_light_en.png" width="280" /> | <img src="docs/screenshots/web_search_empty.png" width="280" /> |
-
-### Desktop
-| Поиск и фильтрация | Ничего не найдено |
-|:---:|:---:|
-| <img src="docs/screenshots/desktop_search_filter.png" width="340" /> | <img src="docs/screenshots/desktop_search_empty.png" width="340" /> |
+| <img src="docs/screenshots/android_catalog.png" width="220" /> | <img src="docs/screenshots/android_favorites.png" width="220" /> | <img src="docs/screenshots/android_detail.png" width="220" /> |
