@@ -4,8 +4,9 @@ import androidx.compose.runtime.Immutable
 import org.aic.artworks.domain.model.Artwork
 
 /**
- * Состояние экрана каталога. Взаимоисключающие режимы (загрузка, данные, ошибка)
- * выражены типами, поэтому комбинации вроде «загрузка + ошибка» невозможны.
+ * Состояние экрана каталога. Режимы (загрузка, данные, ошибка) взаимоисключающие,
+ * поэтому комбинации вроде «загрузка + ошибка» непредставимы. Поисковый запрос,
+ * фильтр избранного и набор избранных id живут вне режима и переживают его смену.
  */
 @Immutable
 sealed interface ArtworkListState {
@@ -15,6 +16,7 @@ sealed interface ArtworkListState {
     @Immutable
     data class Content(
         val artworks: List<Artwork>,
+        val isOffline: Boolean = false,
         val isLoadingMore: Boolean = false,
         val canLoadMore: Boolean = false
     ) : ArtworkListState
@@ -26,5 +28,7 @@ sealed interface ArtworkListState {
 @Immutable
 data class ArtworkListUiState(
     val query: String = "",
+    val favoritesOnly: Boolean = false,
+    val favoriteIds: Set<Int> = emptySet(),
     val state: ArtworkListState = ArtworkListState.Loading
 )

@@ -7,17 +7,26 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.aic.artworks.data.dto.ArtworkDto
+import org.aic.artworks.data.dto.CachedArtworkDto
 import org.aic.artworks.data.dto.cleanArtistName
+import org.aic.artworks.data.dto.toCachedDto
+import org.aic.artworks.data.dto.toDomain
 import org.aic.artworks.data.dto.toModel
+import org.aic.artworks.data.export.buildFavoritesCsv
 import org.aic.artworks.data.mock.mockArtworks
 import org.aic.artworks.data.network.createHttpClient
 import org.aic.artworks.data.repository.ArtworkRepositoryImpl
+import org.aic.artworks.data.storage.AppSettingsStore
+import org.aic.artworks.data.storage.InMemoryKeyValueStore
+import org.aic.artworks.localization.AppLanguage
 import org.aic.artworks.presentation.navigation.Navigator
 import org.aic.artworks.presentation.navigation.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -115,7 +124,7 @@ class ArtworkRepositoryTest {
         }
         val repository = ArtworkRepositoryImpl(createHttpClient(engine), TEST_API_URL)
 
-        val items = repository.getArtworks(page = 1, pageSize = 20)
+        val items = repository.getArtworks(page = 1, pageSize = 20).items
 
         assertEquals(1, items.size)
         val artwork = items.single()
@@ -149,8 +158,8 @@ class ArtworkRepositoryTest {
     fun offlineCatalogFallsBackToMocksAndPaginates() = runTest {
         val repository = offlineRepository()
 
-        val firstPage = repository.getArtworks(page = 0)
-        val secondPage = repository.getArtworks(page = 1)
+        val firstPage = repository.getArtworks(page = 0).items
+        val secondPage = repository.getArtworks(page = 1).items
 
         assertEquals(20, firstPage.size)
         assertEquals(mockArtworks.size - 20, secondPage.size)
@@ -164,12 +173,12 @@ class ArtworkRepositoryTest {
     fun offlineSearchFiltersMocks() = runTest {
         val repository = offlineRepository()
 
-        val byId = repository.getArtworks(query = "27992")
+        val byId = repository.getArtworks(query = "27992").items
         assertEquals(1, byId.size)
         assertEquals(27992, byId.single().id)
 
-        assertTrue(repository.getArtworks(query = "van gogh").isNotEmpty())
-        assertTrue(repository.getArtworks(query = "zzzzzznotfound").isEmpty())
+        assertTrue(repository.getArtworks(query = "van gogh").items.isNotEmpty())
+        assertTrue(repository.getArtworks(query = "zzzzzznotfound").items.isEmpty())
     }
 
     @Test
@@ -282,5 +291,108 @@ class ArtworkRepositoryTest {
 
         navigator.back()
         assertEquals(listOf<Screen>(Screen.List), navigator.navStack.value)
+    }
+
+    @Test
+    fun settingsAndFavoritesSurviveRestart() {
+        val store = InMemoryKeyValueStore()
+        val firstSession = AppSettingsStore(store)
+
+        firstSession.setDarkTheme(true)
+        firstSession.setLanguage(AppLanguage.EN)
+        firstSession.setLastQuery("monet")
+        firstSession.setFavoritesOnly(true)
+        firstSession.toggleFavorite(27992)
+        firstSession.toggleFavorite(16568)
+
+        // Новая «сессия» на том же хранилище — имитация перезапуска приложения.
+        val secondSession = AppSettingsStore(store)
+        assertEquals(true, secondSession.getDarkThemeOverride())
+        assertEquals(AppLanguage.EN, secondSession.getLanguage(AppLanguage.RU))
+        assertEquals("monet", secondSession.getLastQuery())
+        assertTrue(secondSession.isFavoritesOnly())
+        assertEquals(setOf(27992, 16568), secondSession.favoriteIds.value)
+
+        secondSession.toggleFavorite(27992)
+        assertFalse(secondSession.isFavorite(27992))
+        assertEquals(setOf(16568), secondSession.favoriteIds.value)
+    }
+
+    @Test
+    fun corruptedStorageDoesNotCrashApp() {
+        val store = InMemoryKeyValueStore()
+        store.putString("pref_dark_theme", "not_a_boolean")
+        store.putString("pref_language", "klingon")
+        store.putString("pref_favorite_ids", "{broken json")
+        store.putString("cache_artworks_v1", "corrupted[[[")
+        store.putString("cache_feed_ids_v1", "nope")
+
+        val settings = AppSettingsStore(store)
+        assertEquals(null, settings.getDarkThemeOverride())
+        assertEquals(AppLanguage.RU, settings.getLanguage(AppLanguage.RU))
+        assertTrue(settings.favoriteIds.value.isEmpty())
+
+        val repository = ArtworkRepositoryImpl(
+            client = createHttpClient(
+                MockEngine { respond("", HttpStatusCode.InternalServerError) }
+            ),
+            apiUrl = TEST_API_URL,
+            keyValueStore = store,
+            settingsStore = settings,
+        )
+
+        runTest {
+            assertTrue(repository.getCachedArtworksByIds(setOf(27992)).isEmpty())
+        }
+    }
+
+    @Test
+    fun offlineCacheServesSavedCatalogWhenNetworkFails() = runTest {
+        val store = InMemoryKeyValueStore()
+        val sample = mockArtworks.take(3).mapIndexed { index, artwork ->
+            artwork.copy(artistId = 100 + index)
+        }
+
+        store.putString(
+            "cache_artworks_v1",
+            Json.encodeToString(sample.associate { it.id.toString() to it.toCachedDto() })
+        )
+        store.putString("cache_feed_ids_v1", Json.encodeToString(sample.map { it.id }))
+
+        val repository = ArtworkRepositoryImpl(
+            client = createHttpClient(
+                MockEngine { respond("", HttpStatusCode.InternalServerError) }
+            ),
+            apiUrl = TEST_API_URL,
+            keyValueStore = store,
+        )
+
+        val page = repository.getArtworks(query = null, page = 0)
+        assertTrue(page.isFromCache, "офлайн-страница должна быть помечена как кэш")
+        assertEquals(sample.map { it.id }, page.items.map { it.id })
+
+        val details = repository.getArtworkDetails(sample.first().id)
+        assertEquals(sample.first().id, details.artwork.id)
+        assertTrue(details.isFromCache)
+
+        val filtered = repository.getArtworks(query = sample[1].title, page = 0)
+        assertTrue(filtered.isFromCache)
+        assertEquals(listOf(sample[1].id), filtered.items.map { it.id })
+    }
+
+    @Test
+    fun cachedDtoRoundTripKeepsAllFields() {
+        val artwork = mockArtworks.first()
+        assertEquals(artwork, artwork.toCachedDto().toDomain())
+    }
+
+    @Test
+    fun favoritesCsvEscapesSpecialCharacters() {
+        val artwork = mockArtworks.first().copy(title = "Title, with \"quotes\"")
+
+        val csv = buildFavoritesCsv(listOf(artwork))
+
+        assertTrue(csv.lineSequence().first().startsWith("id,title,artist"))
+        assertTrue(csv.contains("\"Title, with \"\"quotes\"\"\""))
     }
 }
