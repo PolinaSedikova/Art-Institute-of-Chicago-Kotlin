@@ -122,8 +122,8 @@ fun ArtworkDetailScreen(
             )
         }
     ) { innerPadding ->
-        when {
-            uiState.isLoading -> {
+        when (uiState) {
+            ArtworkDetailUiState.Loading -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -134,7 +134,7 @@ fun ArtworkDetailScreen(
                 }
             }
 
-            uiState.error != null -> {
+            is ArtworkDetailUiState.Error -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -163,8 +163,9 @@ fun ArtworkDetailScreen(
                 }
             }
 
-            uiState.artwork != null -> {
+            is ArtworkDetailUiState.Content -> {
                 val artwork = uiState.artwork
+                val relatedArtworks = uiState.relatedArtworks
                 val scrollState = rememberScrollState()
 
                 Column(
@@ -248,7 +249,7 @@ fun ArtworkDetailScreen(
                         }
                     }
 
-                    if (uiState.relatedArtworks.isNotEmpty()) {
+                    if (relatedArtworks.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(24.dp))
 
                         Text(
@@ -261,7 +262,7 @@ fun ArtworkDetailScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            for (related in uiState.relatedArtworks) {
+                            for (related in relatedArtworks) {
                                 ArtworkCard(
                                     artwork = related,
                                     onClick = {

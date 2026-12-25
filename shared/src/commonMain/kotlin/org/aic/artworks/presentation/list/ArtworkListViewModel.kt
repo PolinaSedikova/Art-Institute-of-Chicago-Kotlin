@@ -19,7 +19,7 @@ class ArtworkListViewModel(
     private val repository: ArtworkRepository = ArtworkRepositoryImpl()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ArtworkListUiState(isLoading = true))
+    private val _uiState = MutableStateFlow(ArtworkListUiState())
     val uiState: StateFlow<ArtworkListUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
@@ -36,22 +36,16 @@ class ArtworkListViewModel(
         loadMoreJob?.cancel()
         currentPage = 0
         searchJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    isLoadingMore = false,
-                    errorMessage = null,
-                    canLoadMore = true
-                )
-            }
+            _uiState.update { it.copy(state = ArtworkListState.Loading) }
             try {
                 val artworks = repository.getArtworks(filter, page = 0, pageSize = pageSize)
                 _uiState.update {
                     it.copy(
-                        artworks = artworks,
-                        isLoading = false,
-                        errorMessage = null,
-                        canLoadMore = artworks.isNotEmpty()
+                        state = ArtworkListState.Content(
+                            artworks = artworks,
+                            isLoadingMore = false,
+                            canLoadMore = artworks.isNotEmpty()
+                        )
                     )
                 }
             } catch (e: CancellationException) {
@@ -60,9 +54,9 @@ class ArtworkListViewModel(
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
-                        isLoading = false,
-                        errorMessage = e.message ?: "Failed to load artworks",
-                        canLoadMore = false
+                        state = ArtworkListState.Error(
+                            e.message ?: "Failed to load artworks"
+                        )
                     )
                 }
             }
@@ -71,13 +65,14 @@ class ArtworkListViewModel(
 
     private fun loadMore() {
         val currentState = _uiState.value
-        if (currentState.isLoading || currentState.isLoadingMore || !currentState.canLoadMore) {
+        val content = currentState.state as? ArtworkListState.Content ?: return
+        if (content.isLoadingMore || !content.canLoadMore) {
             return
         }
 
         loadMoreJob?.cancel()
         loadMoreJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingMore = true) }
+            updateContent { it.copy(isLoadingMore = true) }
             val nextPage = currentPage + 1
             try {
                 val newArtworks = repository.getArtworks(
@@ -86,7 +81,7 @@ class ArtworkListViewModel(
                     pageSize = pageSize
                 )
                 currentPage = nextPage
-                _uiState.update { state ->
+                updateContent { state ->
                     val existingIds = state.artworks.map { it.id }.toSet()
                     state.copy(
                         artworks = state.artworks + newArtworks.filter { it.id !in existingIds },
@@ -97,7 +92,20 @@ class ArtworkListViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoadingMore = false) }
+                updateContent { it.copy(isLoadingMore = false) }
+            }
+        }
+    }
+
+    private fun updateContent(
+        transform: (ArtworkListState.Content) -> ArtworkListState.Content
+    ) {
+        _uiState.update { uiState ->
+            val content = uiState.state
+            if (content is ArtworkListState.Content) {
+                uiState.copy(state = transform(content))
+            } else {
+                uiState
             }
         }
     }

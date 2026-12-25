@@ -7,7 +7,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.aic.artworks.data.repository.ArtworkRepositoryImpl
 import org.aic.artworks.domain.repository.ArtworkRepository
@@ -20,7 +19,7 @@ class ArtworkDetailViewModel(
     private val repository: ArtworkRepository = ArtworkRepositoryImpl()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ArtworkDetailUiState(isLoading = true))
+    private val _uiState = MutableStateFlow<ArtworkDetailUiState>(ArtworkDetailUiState.Loading)
     val uiState: StateFlow<ArtworkDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -32,26 +31,19 @@ class ArtworkDetailViewModel(
     private fun loadDetails() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.value = ArtworkDetailUiState.Loading
             try {
                 val details = repository.getArtworkDetails(artworkId)
-                _uiState.update {
-                    it.copy(
-                        artwork = details.artwork,
-                        relatedArtworks = details.related,
-                        isLoading = false,
-                        error = null
-                    )
-                }
+                _uiState.value = ArtworkDetailUiState.Content(
+                    artwork = details.artwork,
+                    relatedArtworks = details.related
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = e.message ?: "Failed to load artwork details"
-                    )
-                }
+                _uiState.value = ArtworkDetailUiState.Error(
+                    e.message ?: "Failed to load artwork details"
+                )
             }
         }
     }

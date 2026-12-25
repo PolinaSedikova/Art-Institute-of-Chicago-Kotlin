@@ -159,8 +159,8 @@ fun ArtworkListScreen(
                 )
             )
 
-            when {
-                state.isLoading -> {
+            when (val screenState = state.state) {
+                ArtworkListState.Loading -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -169,7 +169,7 @@ fun ArtworkListScreen(
                     }
                 }
 
-                state.errorMessage != null -> {
+                is ArtworkListState.Error -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -197,71 +197,76 @@ fun ArtworkListScreen(
                     }
                 }
 
-                state.artworks.isEmpty() && state.query.isNotBlank() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.nothing_found, state.query),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                state.artworks.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.empty_catalog),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = state.artworks,
-                            key = { it.id }
-                        ) { artwork ->
-                            ArtworkCard(
-                                artwork = artwork,
-                                onClick = { onIntent(ArtworkListIntent.CardClicked(artwork.id)) }
-                            )
+                is ArtworkListState.Content -> {
+                    val artworks = screenState.artworks
+                    when {
+                        artworks.isEmpty() && state.query.isNotBlank() -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.nothing_found, state.query),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
 
-                        if (state.canLoadMore) {
-                            item(key = "load_more_footer") {
-                                LaunchedEffect(state.artworks.size) {
-                                    onIntent(ArtworkListIntent.LoadMore)
+                        artworks.isEmpty() -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.empty_catalog),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        else -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = artworks,
+                                    key = { it.id }
+                                ) { artwork ->
+                                    ArtworkCard(
+                                        artwork = artwork,
+                                        onClick = { onIntent(ArtworkListIntent.CardClicked(artwork.id)) }
+                                    )
                                 }
-                                if (state.isLoadingMore) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(28.dp),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+
+                                if (screenState.canLoadMore) {
+                                    item(key = "load_more_footer") {
+                                        LaunchedEffect(artworks.size) {
+                                            onIntent(ArtworkListIntent.LoadMore)
+                                        }
+                                        if (screenState.isLoadingMore) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(16.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(28.dp),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
