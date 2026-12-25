@@ -2,49 +2,58 @@ package org.aic.artworks.presentation.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.aic.artworks.data.repository.ArtworkRepositoryImpl
 import org.aic.artworks.domain.repository.ArtworkRepository
+import org.aic.artworks.presentation.navigation.Navigator
+import org.aic.artworks.presentation.navigation.Screen
 
 class ArtworkDetailViewModel(
     private val artworkId: Int,
-    private val repository: ArtworkRepository
+    private val navigator: Navigator,
+    private val repository: ArtworkRepository = ArtworkRepositoryImpl()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ArtworkDetailUiState(isLoading = true))
+    private val _uiState = MutableStateFlow<ArtworkDetailUiState>(ArtworkDetailUiState.Loading)
     val uiState: StateFlow<ArtworkDetailUiState> = _uiState.asStateFlow()
 
+    private var loadJob: Job? = null
+
     init {
-        loadArtworkDetails()
+        loadDetails()
     }
 
-    fun loadArtworkDetails() {
-        _uiState.update { it.copy(isLoading = true, error = null) }
-        viewModelScope.launch {
-            val item = repository.getArtworkById(artworkId)
-            if (item != null) {
-                val related = repository.getArtworksByArtist(
-                    artistDisplay = item.artistDisplay,
-                    excludeArtworkId = item.id
+    private fun loadDetails() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.value = ArtworkDetailUiState.Loading
+            try {
+                val details = repository.getArtworkDetails(artworkId)
+                _uiState.value = ArtworkDetailUiState.Content(
+                    artwork = details.artwork,
+                    relatedArtworks = details.related
                 )
-                _uiState.update {
-                    it.copy(
-                        artwork = item,
-                        relatedArtworks = related,
-                        isLoading = false
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = "Artwork not found"
-                    )
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = ArtworkDetailUiState.Error(
+                    e.message ?: "Failed to load artwork details"
+                )
             }
+        }
+    }
+
+    fun onIntent(intent: ArtworkDetailIntent) {
+        when (intent) {
+            is ArtworkDetailIntent.RelatedArtworkClicked ->
+                navigator.addToBackStack(Screen.Detail(intent.id))
+
+            is ArtworkDetailIntent.Retry -> loadDetails()
         }
     }
 }

@@ -16,4 +16,7 @@
     <string name="language_toggle">Сменить язык</string>
     <string name="theme_dark">Тёмная тема</string>
     <string name="theme_light">Светлая тема</string>
+    <string name="error_loading_title">Ошибка загрузки данных</string>
+    <string name="error_loading_desc">Не удалось загрузить данные из сети. Проверьте подключение к интернету.</string>
+    <string name="action_retry">Повторить</string>
 </resources>
